@@ -1,0 +1,864 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AESE – Rheographic Simulation</title>
+    <style>
+        * { margin:0; padding:0; box-sizing:border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Helvetica Neue', sans-serif;
+            background: #1c1c1e;
+            color: #f5f5f7;
+            height: 100vh;
+            overflow: hidden;
+        }
+        #app { display:flex; height:100vh; width:100vw; }
+        #scene-container {
+            flex:1; position:relative; background:#1a1a2e; overflow:hidden;
+        }
+        #scene-container canvas {
+            display:block; width:100% !important; height:100% !important;
+        }
+        #ui-overlay {
+            position:absolute; bottom:30px; left:50%; transform:translateX(-50%);
+            display:flex; gap:10px; background:rgba(44,44,46,0.85);
+            backdrop-filter:blur(20px); padding:10px 18px; border-radius:40px;
+            box-shadow:0 4px 20px rgba(0,0,0,0.5); border:1px solid rgba(255,255,255,0.08);
+            z-index:100;
+        }
+        #ui-overlay button {
+            background:transparent; border:none; color:#f5f5f7;
+            padding:8px 20px; border-radius:30px; font-size:14px; font-weight:500;
+            cursor:pointer; transition:0.2s; font-family:inherit; white-space:nowrap;
+        }
+        #ui-overlay button:hover { background:rgba(255,255,255,0.08); }
+        #ui-overlay .primary { background:#007aff; color:#fff; }
+        #ui-overlay .primary:hover { background:#0066d9; }
+        #info {
+            position:absolute; top:20px; left:50%; transform:translateX(-50%);
+            font-size:13px; color:#8e8e93; background:rgba(0,0,0,0.6);
+            backdrop-filter:blur(10px); padding:6px 18px; border-radius:20px;
+            border:1px solid rgba(255,255,255,0.05); z-index:100; pointer-events:none;
+        }
+        
+        /* Right Panel */
+        #panel {
+            width:380px; min-width:320px; background:#1c1c1e;
+            border-left:1px solid #2c2c2e; display:flex; flex-direction:column;
+            padding:24px 20px; overflow-y:auto; gap:12px;
+        }
+        .panel-header {
+            display:flex; align-items:center; gap:12px; padding-bottom:8px;
+            border-bottom:1px solid #2c2c2e;
+        }
+        .panel-header .logo { font-size:24px; font-weight:700; letter-spacing:-0.5px; color:#f5f5f7; }
+        .packet-info {
+            background:#2c2c2e; border-radius:14px; padding:12px 16px; font-size:13px;
+            display:flex; justify-content:space-between; flex-wrap:wrap;
+            border:1px solid #3a3a3c;
+        }
+        .packet-info .label { color:#8e8e93; }
+        .packet-info .value { font-weight:600; color:#f5f5f7; }
+        
+        /* Movable Chat Window */
+        #chat-container {
+            position:absolute; right:20px; bottom:100px;
+            width:320px; max-height:280px;
+            background:#2c2c2e; border-radius:16px;
+            border:1px solid #3a3a3c; box-shadow:0 8px 30px rgba(0,0,0,0.6);
+            display:flex; flex-direction:column; z-index:200;
+            cursor:move; user-select:none;
+            overflow:hidden;
+            transition:box-shadow 0.2s;
+        }
+        #chat-container:hover { box-shadow:0 8px 40px rgba(0,0,0,0.8); }
+        #chat-header {
+            padding:10px 14px; background:#1c1c1e;
+            border-bottom:1px solid #3a3a3c; cursor:move;
+            display:flex; justify-content:space-between; align-items:center;
+            font-size:12px; font-weight:600; color:#8e8e93;
+        }
+        #chat-header .dot {
+            display:inline-block; width:6px; height:6px; background:#007aff;
+            border-radius:50%; animation:pulse 2s infinite; margin-right:8px;
+        }
+        @keyframes pulse { 0%,100% { opacity:1; } 50% { opacity:0.4; } }
+        #chat-header .close-btn {
+            background:none; border:none; color:#8e8e93; cursor:pointer;
+            font-size:16px; padding:0 4px;
+        }
+        #chat-header .close-btn:hover { color:#ff453a; }
+        #chat-messages {
+            flex:1; overflow-y:auto; padding:8px 12px;
+            max-height:140px; display:flex; flex-direction:column; gap:4px;
+        }
+        #chat-messages .user {
+            background:#007aff; align-self:flex-end; padding:4px 12px;
+            border-radius:16px; border-bottom-right-radius:4px; color:#fff;
+            max-width:85%; font-size:13px; word-wrap:break-word;
+        }
+        #chat-messages .bot {
+            background:#3a3a3c; align-self:flex-start; padding:4px 12px;
+            border-radius:16px; border-bottom-left-radius:4px; color:#f5f5f7;
+            max-width:85%; font-size:13px; border:1px solid #4a4a4c; word-wrap:break-word;
+        }
+        #chat-input-row {
+            display:flex; gap:8px; padding:6px 12px 10px;
+            border-top:1px solid #3a3a3c;
+        }
+        #chat-input-row input {
+            flex:1; background:#1c1c1e; border:1px solid #3a3a3c; border-radius:30px;
+            padding:6px 14px; font-size:12px; font-family:inherit; outline:none;
+            color:#f5f5f7; transition:0.2s;
+        }
+        #chat-input-row input:focus { border-color:#007aff; }
+        #chat-input-row button {
+            background:#007aff; border:none; border-radius:30px; padding:0 16px;
+            font-weight:600; color:#fff; cursor:pointer; font-size:12px; transition:0.2s;
+        }
+        #chat-input-row button:hover { background:#0066d9; }
+        
+        .data-table-wrap {
+            flex:1; overflow-y:auto; background:#2c2c2e; border-radius:14px;
+            padding:8px 10px; min-height:80px; border:1px solid #3a3a3c;
+        }
+        .data-table-wrap table {
+            width:100%; border-collapse:collapse; font-size:12px; font-family:monospace;
+        }
+        .data-table-wrap th {
+            text-align:left; color:#8e8e93; font-weight:500; padding:6px 6px;
+            border-bottom:1px solid #3a3a3c; position:sticky; top:0; background:#2c2c2e;
+        }
+        .data-table-wrap td {
+            padding:5px 6px; border-bottom:1px solid #3a3a3c; color:#f5f5f7;
+        }
+        .data-table-wrap .highlight { color:#ff9f0a; font-weight:600; }
+        
+        .btn-group {
+            display:flex; gap:8px; flex-wrap:wrap;
+        }
+        .btn-group button {
+            flex:1; background:#2c2c2e; border:1px solid #3a3a3c; color:#f5f5f7;
+            padding:8px 12px; border-radius:30px; cursor:pointer; font-size:13px;
+            font-weight:500; font-family:inherit; transition:0.2s; min-width:60px;
+        }
+        .btn-group button:hover { background:#3a3a3c; }
+        .btn-group .btn-download { background:#007aff; border-color:#007aff; color:#fff; }
+        .btn-group .btn-download:hover { background:#0066d9; }
+        .btn-group .btn-clear { border-color:#ff453a; color:#ff453a; }
+        .btn-group .btn-clear:hover { background:#ff453a; color:#fff; }
+        
+        ::-webkit-scrollbar { width:4px; }
+        ::-webkit-scrollbar-thumb { background:#3a3a3c; border-radius:8px; }
+        @media (max-width:820px) {
+            #app { flex-direction:column; }
+            #panel { width:100%; min-width:unset; height:45vh; border-left:none; border-top:1px solid #2c2c2e; }
+            #scene-container { height:55vh; }
+            #chat-container { width:280px; right:10px; bottom:80px; }
+        }
+    </style>
+</head>
+<body>
+<div id="app">
+    <!-- 3D Scene -->
+    <div id="scene-container">
+        <div id="info">AESE · Rheographic Simulation</div>
+        <div id="ui-overlay">
+            <button id="btnHome">Home</button>
+            <button id="btnMove" class="primary">Move Y</button>
+            <button id="btnMeasure" class="primary">Measure</button>
+            <button id="btnReset">Reset</button>
+        </div>
+    </div>
+    
+    <!-- Movable Chat Window -->
+    <div id="chat-container">
+        <div id="chat-header">
+            <span><span class="dot"></span>Assistant</span>
+            <button class="close-btn" id="chatCloseBtn">✕</button>
+        </div>
+        <div id="chat-messages">
+            <div class="bot">Welcome. Ask me about the experiment, hardware, physics, or controls.</div>
+        </div>
+        <div id="chat-input-row">
+            <input type="text" id="chatInput" placeholder="Ask a question..." />
+            <button id="chatSend">Send</button>
+        </div>
+    </div>
+    
+    <!-- Right Panel -->
+    <div id="panel">
+        <div class="panel-header">
+            <span class="logo">AESE</span>
+        </div>
+        <div class="packet-info">
+            <span><span class="label">Packet</span> <span class="value" id="packetId">#0000</span></span>
+            <span><span class="label">Measurements</span> <span class="value" id="measureCount">0</span></span>
+            <span><span class="label">Last</span> <span class="value" id="lastSent">--:--:--</span></span>
+        </div>
+        <div class="data-table-wrap" id="dataTableWrap">
+            <table>
+                <thead><tr><th>#</th><th>X</th><th>Y</th><th>V (V)</th><th>P</th></tr></thead>
+                <tbody id="dataBody"><tr><td colspan="5" style="text-align:center;color:#8e8e93;padding:24px;">No data yet</td></tr></tbody>
+            </table>
+        </div>
+        <div class="btn-group">
+            <button id="btnExportCSV" class="btn-download">Export CSV</button>
+            <button id="btnClearData" class="btn-clear">Clear</button>
+            <button id="btnSimulatePacket">Simulate Packet</button>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+    // ============================================================
+    // DOM REFS
+    // ============================================================
+    const dataBody = document.getElementById('dataBody');
+    const packetIdEl = document.getElementById('packetId');
+    const measureCountEl = document.getElementById('measureCount');
+    const lastSentEl = document.getElementById('lastSent');
+    const chatMessages = document.getElementById('chat-messages');
+    const chatInput = document.getElementById('chatInput');
+    const chatSend = document.getElementById('chatSend');
+
+    let measurementData = [];
+    let packetCounter = 0;
+    let isMoving = false;
+    let currentY = 0;
+    let targetY = 0;
+    let time = 0;
+    const yPositions = [-5, -3, -1, 1, 3, 5];
+    let posIndex = 0;
+
+    // ============================================================
+    // MOVABLE CHAT
+    // ============================================================
+    const chatContainer = document.getElementById('chat-container');
+    const chatHeader = document.getElementById('chat-header');
+    let isDragging = false;
+    let dragStartX, dragStartY, chatStartX, chatStartY;
+
+    chatHeader.addEventListener('mousedown', (e) => {
+        isDragging = true;
+        dragStartX = e.clientX;
+        dragStartY = e.clientY;
+        chatStartX = chatContainer.offsetLeft;
+        chatStartY = chatContainer.offsetTop;
+        chatContainer.style.cursor = 'grabbing';
+    });
+
+    document.addEventListener('mousemove', (e) => {
+        if (!isDragging) return;
+        const dx = e.clientX - dragStartX;
+        const dy = e.clientY - dragStartY;
+        chatContainer.style.left = (chatStartX + dx) + 'px';
+        chatContainer.style.top = (chatStartY + dy) + 'px';
+        chatContainer.style.right = 'auto';
+        chatContainer.style.bottom = 'auto';
+    });
+
+    document.addEventListener('mouseup', () => {
+        if (isDragging) {
+            isDragging = false;
+            chatContainer.style.cursor = 'move';
+        }
+    });
+
+    // Close chat
+    document.getElementById('chatCloseBtn').addEventListener('click', () => {
+        chatContainer.style.display = 'none';
+    });
+
+    // ============================================================
+    // CSV EXPORT
+    // ============================================================
+    function exportCSV() {
+        if (measurementData.length === 0) { alert('No data to export.'); return; }
+        let csv = 'Packet ID,Timestamp,Probe,X (cm),Y (cm),Voltage (V)\n';
+        measurementData.forEach(row => {
+            csv += `${row.packetId},${row.timestamp},${row.probe},${row.x.toFixed(2)},${row.y.toFixed(2)},${row.voltage.toFixed(3)}\n`;
+        });
+        const blob = new Blob([csv], { type: 'text/csv' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `AESE_data_${new Date().toISOString().slice(0,10)}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+    }
+
+    // ============================================================
+    // SIMULATE DATA PACKET
+    // ============================================================
+    function simulatePacket() {
+        packetCounter++;
+        const packetId = `#${String(packetCounter).padStart(4, '0')}`;
+        packetIdEl.textContent = packetId;
+        const now = new Date();
+        const timeStr = now.toTimeString().slice(0, 8);
+        lastSentEl.textContent = timeStr;
+
+        const probeX = [-4.5, -2.25, 0, 2.25, 4.5];
+        const voltages = probeX.map(x => {
+            const base = 6 + currentY * 0.3;
+            const variation = (x / 6) * 2.5;
+            return Math.max(0, Math.min(12, base + variation + (Math.random() - 0.5) * 0.2));
+        });
+
+        probeX.forEach((x, i) => {
+            measurementData.push({
+                packetId: packetId,
+                timestamp: timeStr,
+                probe: i + 1,
+                x: x,
+                y: currentY,
+                voltage: voltages[i]
+            });
+        });
+
+        updateTable();
+        measureCountEl.textContent = measurementData.length;
+        const avg = voltages.reduce((a, b) => a + b, 0) / voltages.length;
+    }
+
+    // ============================================================
+    // UPDATE TABLE
+    // ============================================================
+    function updateTable() {
+        if (measurementData.length === 0) {
+            dataBody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#8e8e93;padding:24px;">No data yet</td></tr>';
+            return;
+        }
+        const display = measurementData.slice(-50).reverse();
+        dataBody.innerHTML = display.map((row, idx) => `
+            <tr>
+                <td>${measurementData.length - 50 + idx + 1}</td>
+                <td>${row.x.toFixed(1)}</td>
+                <td>${row.y.toFixed(1)}</td>
+                <td class="highlight">${row.voltage.toFixed(2)}</td>
+                <td>P${row.probe}</td>
+            </tr>
+        `).join('');
+    }
+
+    // ============================================================
+    // THREE.JS 3D SCENE
+    // ============================================================
+    const container = document.getElementById('scene-container');
+    const w = container.clientWidth, h = container.clientHeight;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x1a1a2e);
+
+    const camera = new THREE.PerspectiveCamera(40, w / h, 0.1, 100);
+    camera.position.set(14, 10, 18);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(w, h);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.2;
+    container.appendChild(renderer.domElement);
+
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+    controls.target.set(0, 0.5, 0);
+    controls.maxPolarAngle = Math.PI / 2.1;
+    controls.minDistance = 5;
+    controls.maxDistance = 30;
+    controls.update();
+
+    // Lights
+    const ambient = new THREE.AmbientLight(0x445577, 0.8);
+    scene.add(ambient);
+    const main = new THREE.DirectionalLight(0xffeedd, 1.5);
+    main.position.set(8, 12, 6);
+    main.castShadow = true;
+    main.shadow.mapSize.width = 2048;
+    main.shadow.mapSize.height = 2048;
+    scene.add(main);
+    const fill = new THREE.DirectionalLight(0x4488ff, 0.4);
+    fill.position.set(-6, 4, -8);
+    scene.add(fill);
+    const rim = new THREE.DirectionalLight(0xff8844, 0.3);
+    rim.position.set(-4, 2, 8);
+    scene.add(rim);
+    const back = new THREE.DirectionalLight(0x88aaff, 0.2);
+    back.position.set(0, -2, -10);
+    scene.add(back);
+
+    // Ground
+    const groundMat = new THREE.MeshStandardMaterial({ color: 0x1a1a2a, roughness: 0.8, metalness: 0.2 });
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), groundMat);
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.y = -0.7;
+    ground.receiveShadow = true;
+    scene.add(ground);
+    const grid = new THREE.GridHelper(30, 20, 0x445577, 0x2a3a5a);
+    grid.position.y = -0.69;
+    scene.add(grid);
+
+    // Tank
+    const tankW = 14, tankD = 12;
+    const baseMat = new THREE.MeshStandardMaterial({ color: 0x2a2a3e, metalness: 0.3, roughness: 0.5 });
+    const base = new THREE.Mesh(new THREE.BoxGeometry(tankW + 4, 0.1, tankD + 3), baseMat);
+    base.position.set(0, -0.4, 0);
+    base.receiveShadow = true;
+    base.castShadow = true;
+    scene.add(base);
+
+    // ---- CYLINDRICAL RAILS (rotate around Y like stepper rotors) ----
+    const railMat = new THREE.MeshStandardMaterial({ color: 0x6a7a8a, metalness: 0.7, roughness: 0.3 });
+    const railMeshes = [];
+    [-tankW/2 - 0.8, tankW/2 + 0.8].forEach(x => {
+        const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, tankD + 3, 16), railMat);
+        rail.rotation.x = Math.PI / 2;
+        rail.position.set(x, 0.45, 0);
+        rail.castShadow = true;
+        rail.receiveShadow = true;
+        scene.add(rail);
+        railMeshes.push(rail);
+    });
+
+    const tankBottomMat = new THREE.MeshStandardMaterial({ color: 0x2a3a5a, metalness: 0.3, roughness: 0.4 });
+    const tankBottom = new THREE.Mesh(new THREE.BoxGeometry(tankW, 0.06, tankD), tankBottomMat);
+    tankBottom.position.set(0, -0.15, 0);
+    tankBottom.receiveShadow = true;
+    tankBottom.castShadow = true;
+    scene.add(tankBottom);
+
+    // Water
+    const waterMat = new THREE.MeshPhysicalMaterial({
+        color: 0x2a6a8a, transparent: true, opacity: 0.45,
+        roughness: 0.1, metalness: 0.0,
+    });
+    const waterBody = new THREE.Mesh(new THREE.BoxGeometry(tankW - 0.8, 0.2, tankD - 0.8), waterMat);
+    waterBody.position.set(0, -0.02, 0);
+    waterBody.receiveShadow = true;
+    scene.add(waterBody);
+
+    const waterSurfaceMat = new THREE.MeshPhysicalMaterial({
+        color: 0x3a8aaa, transparent: true, opacity: 0.4,
+        roughness: 0.05, metalness: 0.0, envMapIntensity: 0.5, side: THREE.DoubleSide
+    });
+    const waterSurface = new THREE.Mesh(new THREE.PlaneGeometry(tankW - 1.0, tankD - 1.0), waterSurfaceMat);
+    waterSurface.rotation.x = -Math.PI / 2;
+    waterSurface.position.set(0, 0.10, 0);
+    waterSurface.receiveShadow = true;
+    scene.add(waterSurface);
+
+    // Glass walls
+    const glassMat = new THREE.MeshPhysicalMaterial({
+        color: 0x88ccff, transparent: true, opacity: 0.08,
+        roughness: 0.02, metalness: 0.0, side: THREE.DoubleSide,
+    });
+    [
+        { x: 0, z: tankD/2 + 0.04, sx: tankW, sz: 0.06 },
+        { x: 0, z: -tankD/2 - 0.04, sx: tankW, sz: 0.06 },
+        { x: tankW/2 + 0.04, z: 0, sx: 0.06, sz: tankD },
+        { x: -tankW/2 - 0.04, z: 0, sx: 0.06, sz: tankD }
+    ].forEach(p => {
+        const wall = new THREE.Mesh(new THREE.BoxGeometry(p.sx, 0.6, p.sz), glassMat);
+        wall.position.set(p.x, -0.05, p.z);
+        wall.castShadow = true;
+        scene.add(wall);
+    });
+
+    // Electrodes
+    const plateMat = new THREE.MeshStandardMaterial({ color: 0xcc8844, metalness: 0.85, roughness: 0.2 });
+    const leftPlate = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.5, tankD - 0.8), plateMat);
+    leftPlate.position.set(-tankW/2 + 0.3, -0.05, 0);
+    leftPlate.castShadow = true;
+    scene.add(leftPlate);
+    const rightPlate = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.5, tankD - 0.8), plateMat);
+    rightPlate.position.set(tankW/2 - 0.3, -0.05, 0);
+    rightPlate.castShadow = true;
+    scene.add(rightPlate);
+
+    // ============================================================
+    // STEPPER MOTOR (Rectangular body + Round Shaft + Round Pulley)
+    // ============================================================
+    const motorPos = [
+        { x: -tankW/2 - 0.8, z: -tankD/2 - 1.8 },
+        { x: tankW/2 + 0.8, z: -tankD/2 - 1.8 }
+    ];
+    const stepperMotors = [];
+
+    motorPos.forEach(pos => {
+        const group = new THREE.Group();
+        group.position.set(pos.x, 0.48, pos.z);
+
+        // ---- Stepper BODY (Rectangular) ----
+        const bodyMat = new THREE.MeshStandardMaterial({ color: 0x333355, metalness: 0.4, roughness: 0.5 });
+        const body = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.9, 0.9), bodyMat);
+        body.castShadow = true;
+        group.add(body);
+
+        // Front flange (rectangular plate)
+        const flangeMat = new THREE.MeshStandardMaterial({ color: 0x444466, metalness: 0.6, roughness: 0.3 });
+        const flange = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.95, 0.06), flangeMat);
+        flange.position.z = 0.45;
+        group.add(flange);
+
+        // Ring (detail on front)
+        const ringMat = new THREE.MeshStandardMaterial({ color: 0x556688, metalness: 0.5, roughness: 0.3 });
+        const ring = new THREE.Mesh(new THREE.RingGeometry(0.18, 0.35, 24), ringMat);
+        ring.position.z = 0.43;
+        group.add(ring);
+
+        // ---- ROUND SHAFT (extends forward from motor) ----
+        const shaftMat = new THREE.MeshStandardMaterial({ color: 0xccaa66, metalness: 0.8, roughness: 0.2 });
+        const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.55, 12), shaftMat);
+        shaft.rotation.x = Math.PI / 2;
+        shaft.position.z = 0.75;
+        group.add(shaft);
+
+        // ---- ROUND PULLEY (mounted on shaft, rotates with shaft) ----
+        const pulleyMat = new THREE.MeshStandardMaterial({ color: 0xaa8866, metalness: 0.6, roughness: 0.3 });
+        const pulley = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.4, 24), pulleyMat);
+        pulley.rotation.x = Math.PI / 2;
+        pulley.position.z = 0.75;
+        group.add(pulley);
+
+        // ---- GEAR TEETH on pulley (rotate with pulley) ----
+        const toothMat = new THREE.MeshStandardMaterial({ color: 0x887766, metalness: 0.3, roughness: 0.6 });
+        const teeth = [];
+        for (let i = 0; i < 16; i++) {
+            const a = (i / 16) * Math.PI * 2;
+            const tooth = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.06), toothMat);
+            tooth.position.set(Math.cos(a) * 0.38, Math.sin(a) * 0.38, 0.75);
+            tooth.rotation.z = a;
+            group.add(tooth);
+            teeth.push(tooth);
+        }
+
+        // ---- IDLER PULLEY (front, non-rotating) ----
+        const idlerMat = new THREE.MeshStandardMaterial({ color: 0xaa8866, metalness: 0.5, roughness: 0.4 });
+        const idler = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.4, 24), idlerMat);
+        idler.rotation.x = Math.PI / 2;
+        idler.position.set(pos.x, 0.48, tankD/2 + 1.4);
+        scene.add(idler);
+
+        scene.add(group);
+
+        stepperMotors.push({
+            group: group,
+            shaft: shaft,
+            pulley: pulley,
+            teeth: teeth,
+            angle: 0,
+            idler: idler
+        });
+    });
+
+    // ---- BELTS (connecting pulleys) ----
+    const beltMat = new THREE.LineBasicMaterial({ color: 0xaa8866 });
+    function createBelt(x, zStart, zEnd) {
+        const pts = [];
+        for (let z = zStart; z <= zEnd; z += 0.08) pts.push(new THREE.Vector3(x, 0.61, z));
+        const geo = new THREE.BufferGeometry().setFromPoints(pts);
+        return new THREE.Line(geo, beltMat);
+    }
+    scene.add(createBelt(-tankW/2 - 0.8, -tankD/2 - 1.2, tankD/2 + 1.4));
+    scene.add(createBelt(tankW/2 + 0.8, -tankD/2 - 1.2, tankD/2 + 1.4));
+
+    // ---- CARRIAGE ----
+    const carriageGroup = new THREE.Group();
+    carriageGroup.position.set(0, 0.55, 0);
+    scene.add(carriageGroup);
+
+    const carriageMat = new THREE.MeshStandardMaterial({ color: 0x4a7aaa, metalness: 0.5, roughness: 0.3 });
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(tankW + 1.6, 0.12, 1.4), carriageMat);
+    plate.castShadow = true;
+    plate.receiveShadow = true;
+    carriageGroup.add(plate);
+
+    const bearingMat = new THREE.MeshStandardMaterial({ color: 0x5a6a7a, metalness: 0.6, roughness: 0.3 });
+    [
+        { x: -tankW/2 - 0.8, z: -0.5 },
+        { x: -tankW/2 - 0.8, z: 0.5 },
+        { x: tankW/2 + 0.8, z: -0.5 },
+        { x: tankW/2 + 0.8, z: 0.5 }
+    ].forEach(bp => {
+        const b = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.35, 0.8), bearingMat);
+        b.position.set(bp.x, 0.1, bp.z);
+        b.castShadow = true;
+        carriageGroup.add(b);
+    });
+
+    // ---- PROBES ----
+    const probeX = [-4.5, -2.25, 0, 2.25, 4.5];
+    const probeColors = [0xff4444, 0xff8844, 0xffcc44, 0x44ff44, 0x44aaff];
+    const probeGroup = new THREE.Group();
+    probeGroup.position.set(0, 0.32, 0);
+    carriageGroup.add(probeGroup);
+
+    probeX.forEach((x, i) => {
+        const g = new THREE.Group();
+        g.position.set(x, 0, 0);
+        const rodMat = new THREE.MeshStandardMaterial({ color: probeColors[i], metalness: 0.7, emissive: probeColors[i], emissiveIntensity: 0.15 });
+        const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.9, 8), rodMat);
+        rod.position.y = -0.5;
+        g.add(rod);
+        const tipMat = new THREE.MeshStandardMaterial({ color: 0xff8844, metalness: 0.8 });
+        const tip = new THREE.Mesh(new THREE.SphereGeometry(0.08, 12, 12), tipMat);
+        tip.position.y = -0.95;
+        g.add(tip);
+        probeGroup.add(g);
+    });
+
+    // ---- SERVO ----
+    const servoMat = new THREE.MeshStandardMaterial({ color: 0xaa8866, metalness: 0.4, roughness: 0.5 });
+    const servo = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.4, 0.8), servoMat);
+    servo.position.set(0, 0.25, 0.8);
+    servo.castShadow = true;
+    carriageGroup.add(servo);
+    const hornMat = new THREE.MeshStandardMaterial({ color: 0xddaa88, metalness: 0.3, roughness: 0.5 });
+    const horn = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.04, 0.4), hornMat);
+    horn.position.set(0, 0.48, 0.8);
+    carriageGroup.add(horn);
+
+    // ============================================================
+    // MOVEMENT LOGIC (rails rotate around Y like stepper rotors)
+    // ============================================================
+    let globalAngle = 0;
+
+    function moveTo(y) {
+        targetY = Math.max(-6, Math.min(6, y));
+        isMoving = true;
+        animateMovement();
+    }
+
+    function animateMovement() {
+        if (!isMoving) return;
+        const speed = 0.08;
+        const diff = targetY - currentY;
+
+        if (Math.abs(diff) < 0.01) {
+            currentY = targetY;
+            isMoving = false;
+            if (carriageGroup) carriageGroup.position.z = currentY;
+            return;
+        }
+
+        currentY += Math.sign(diff) * Math.min(Math.abs(diff), speed);
+        if (carriageGroup) carriageGroup.position.z = currentY;
+
+        // ---- Rotate everything around Y (like stepper rotors) ----
+        const rotSpeed = diff * 0.08;
+        globalAngle += rotSpeed;
+        
+        stepperMotors.forEach(sm => {
+            sm.shaft.rotation.y = globalAngle;
+            sm.pulley.rotation.y = globalAngle;
+            sm.teeth.forEach((tooth, idx) => {
+                const a = (idx / sm.teeth.length) * Math.PI * 2 + globalAngle;
+                tooth.position.set(Math.cos(a) * 0.38, Math.sin(a) * 0.38, 0.75);
+                tooth.rotation.z = a;
+            });
+        });
+        
+        railMeshes.forEach(rail => {
+            rail.rotation.y = globalAngle;
+        });
+
+        requestAnimationFrame(animateMovement);
+    }
+
+    function nextPosition() {
+        const y = yPositions[posIndex % yPositions.length];
+        posIndex++;
+        moveTo(y);
+        setTimeout(simulatePacket, 500);
+    }
+
+    // ============================================================
+    // EXTENSIVE CHATBOT (sends to backend AI)
+    // ============================================================
+    async function sendChat() {
+        const q = chatInput.value.trim().toLowerCase();
+        if (!q) return;
+        chatMessages.innerHTML += `<div class="user">${q}</div>`;
+        chatInput.value = '';
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+
+        // ---- Extensive local knowledge base ----
+        let answer = '';
+
+        // Greetings
+        if (q.match(/^(hello|hi|hey|good morning|good afternoon|good evening|greetings|sup|howdy|yo|hola|bonjour)$/)) {
+            answer = "Hello! I'm your AESE simulation assistant. I can help you understand the experiment, hardware, physics, controls, and data analysis. What would you like to know?";
+        }
+        else if (q.includes('thank')) {
+            answer = "You're welcome! I'm here to help. Feel free to ask if you have more questions about the experiment or the simulation.";
+        }
+        else if (q.includes('how are you')) {
+            answer = "I'm functioning optimally, thank you for asking! Ready to assist you with the rheographic tank experiment.";
+        }
+        else if (q.includes('what is your name') || q.includes('who are you')) {
+            answer = "I am the AESE AI Assistant, your virtual guide for the rheographic tank simulation. I'm here to explain the experiment, hardware, physics, and data analysis.";
+        }
+
+        // Experiment explanation
+        else if (q.match(/explain experiment|what is this experiment|what does this do|tell me about the experiment/)) {
+            answer = "The rheographic tank experiment maps electric fields between two charged plates. Two metal plates (12V and 0V) are placed in a tank of conductive water. A carriage with five probes moves across the tank, measuring voltage at different points. By measuring at many positions, we create a 2D map of the electric potential, revealing equipotential lines and the electric field direction. This is a fundamental experiment in electrostatics, demonstrating how electric fields behave between conductors.";
+        }
+
+        // Physics
+        else if (q.match(/electric field|e field|field|equipotential|equipotential lines|voltage|potential|faraday cage|charge|coulomb|gauss/)) {
+            if (q.includes('equipotential') || q.includes('lines')) {
+                answer = "Equipotential lines connect points with the same voltage. They are always perpendicular to electric field lines (E = -∇V). Between parallel plates, equipotentials are straight lines parallel to the plates. The spacing between equipotentials indicates the field strength – closer lines mean a stronger field.";
+            } else if (q.includes('field') || q.includes('e field')) {
+                answer = "The electric field is the force per unit charge. Between parallel plates, E = V/d = 1.2 V/cm (12V / 10cm). The field points from high potential (12V) to low potential (0V). Field lines are always perpendicular to equipotential surfaces.";
+            } else if (q.includes('faraday')) {
+                answer = "A Faraday cage is a conductive enclosure that blocks external electric fields. Inside, the electric field is zero because charges redistribute on the surface. This is why your phone loses signal inside a metal elevator!";
+            } else {
+                answer = "The electric potential between parallel plates varies linearly: V(x) = 12 * (1 - x/d), where x is the distance from the left plate. The electric field is the negative gradient: E = -dV/dx = constant.";
+            }
+        }
+
+        // Hardware
+        else if (q.match(/hardware|component|stepper|nema|esp32|microcontroller|ads1115|adc|servo|probe|rail|belt|pulley|motor|driver/)) {
+            if (q.includes('stepper') || q.includes('nema')) {
+                answer = "The system uses two NEMA17 stepper motors (1.8°, 0.4Nm) with A4988 drivers. They provide precise linear motion for the carriage along the Y axis via GT2 timing belts and pulleys.";
+            } else if (q.includes('esp32')) {
+                answer = "The ESP32 is the main microcontroller. It reads the ADS1115 ADC, controls the stepper motors and servo, and transmits data via MQTT or serial. It has built-in WiFi and BLE.";
+            } else if (q.includes('ads1115') || q.includes('adc')) {
+                answer = "The ADS1115 is a 16-bit analog-to-digital converter with programmable gain. It measures voltages from the five probes with high precision (0.06V resolution).";
+            } else if (q.includes('servo')) {
+                answer = "The MG995 servo lifts and lowers the probes. It provides 13 kg/cm of torque and is controlled by a PWM signal from the ESP32.";
+            } else if (q.includes('probe') || q.includes('probes')) {
+                answer = "Five brass probes are mounted at fixed X positions: -4.5, -2.25, 0, 2.25, and 4.5 cm. They move together as the carriage travels along Y, measuring voltage at five different X coordinates simultaneously.";
+            } else {
+                answer = "The system uses: ESP32 (WiFi), NEMA17 steppers with A4988 drivers, ADS1115 16-bit ADC, 5 brass probes, MG995 servo, GT2 belts and pulleys, linear rails, and an acrylic tank.";
+            }
+        }
+
+        // Procedure / Controls
+        else if (q.match(/procedure|controls|how to|how do i|start scan|measure|home|reset|move y/)) {
+            if (q.includes('start') || q.includes('scan')) {
+                answer = "Click 'Start Scan' to begin an automated measurement sequence. The carriage moves to 7 Y positions (-5, -3, -1, 1, 3, 5 cm), and at each position, all five probes measure voltage. The data is displayed in the table and can be exported as CSV.";
+            } else if (q.includes('measure')) {
+                answer = "Click 'Measure' to take a reading at the current Y position. The probes lower, the ADC reads voltages from all five probes, and the data is added to the table.";
+            } else if (q.includes('home')) {
+                answer = "Click 'Home' to return the carriage to the center position (Y = 0 cm). This is useful for resetting the position before a new scan.";
+            } else if (q.includes('reset')) {
+                answer = "Click 'Reset' to clear all measurements from the table and return the carriage to the home position (Y = 0 cm).";
+            } else {
+                answer = "The simulation controls are: Home (returns carriage to center), Move Y (advances through Y positions), Measure (takes a reading), and Reset (clears data and homes the carriage).";
+            }
+        }
+
+        // Data / IoT
+        else if (q.match(/data|csv|export|packet|mqtt|thingsboard|dashboard|log|google sheets|telegram|alert/)) {
+            if (q.includes('csv') || q.includes('export')) {
+                answer = "Click 'Export CSV' to download all collected measurements as a CSV file. The file includes packet ID, timestamp, probe number, X position, Y position, and voltage. This data can be analyzed in Excel, Python, or other tools.";
+            } else if (q.includes('packet')) {
+                answer = "A data packet represents a single measurement cycle. It contains the Y position, a timestamp, a unique packet ID, and five voltage readings (one per probe). The 'Simulate Packet' button generates a packet at the current position.";
+            } else if (q.includes('mqtt') || q.includes('thingsboard')) {
+                answer = "Data is sent via MQTT to ThingsBoard, then to n8n for automation. Google Sheets logs data, Telegram sends alerts for anomalies, and OpenAI provides AI tutoring. The WebSocket connection updates the 3D viewer in real-time.";
+            } else {
+                answer = "All measurements are stored in the data table. You can export them as CSV, clear the data, or simulate a packet. The system uses MQTT and WebSocket for real-time communication.";
+            }
+        }
+
+        // Math
+        else if (q.match(/formula|equation|derive|gradient|slope|linear|calculate/)) {
+            answer = "Key formulas: E = V/d = 1.2 V/cm, V(x) = 12 * (1 - x/d), E = -dV/dx. The potential between parallel plates is linear, and the field is constant. This simulation adds a slight Y-dependence to model real-world effects.";
+        }
+
+        // General fallback
+        else {
+            answer = "I'm not sure about that. Try asking about: the experiment, hardware (steppers, ESP32, ADC, servo, probes), physics (electric fields, equipotential lines), controls (Start Scan, Measure, Home, Reset), or data (CSV export, packets).";
+        }
+
+        // Send answer
+        chatMessages.innerHTML += `<div class="bot">${answer}</div>`;
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+    }
+
+    // ============================================================
+    // UI EVENTS
+    // ============================================================
+    document.getElementById('btnHome').addEventListener('click', () => moveTo(0));
+    document.getElementById('btnMove').addEventListener('click', nextPosition);
+    document.getElementById('btnMeasure').addEventListener('click', simulatePacket);
+    document.getElementById('btnReset').addEventListener('click', () => { moveTo(0); posIndex = 0; });
+    document.getElementById('btnExportCSV').addEventListener('click', exportCSV);
+    document.getElementById('btnClearData').addEventListener('click', () => {
+        measurementData = [];
+        updateTable();
+        measureCountEl.textContent = '0';
+        packetIdEl.textContent = '#0000';
+    });
+    document.getElementById('btnSimulatePacket').addEventListener('click', simulatePacket);
+
+    chatSend.addEventListener('click', sendChat);
+    chatInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') sendChat(); });
+
+    // ============================================================
+    // RESIZE & ANIMATION
+    // ============================================================
+    window.addEventListener('resize', () => {
+        const w2 = container.clientWidth, h2 = container.clientHeight;
+        camera.aspect = w2 / h2;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w2, h2);
+    });
+
+    let frameCount = 0, lastFpsUpdate = 0;
+
+    function animate() {
+        requestAnimationFrame(animate);
+        time += 0.016;
+
+        if (!isMoving) {
+            globalAngle += 0.003;
+            stepperMotors.forEach(sm => {
+                sm.shaft.rotation.y = globalAngle;
+                sm.pulley.rotation.y = globalAngle;
+                sm.teeth.forEach((tooth, idx) => {
+                    const a = (idx / sm.teeth.length) * Math.PI * 2 + globalAngle;
+                    tooth.position.set(Math.cos(a) * 0.38, Math.sin(a) * 0.38, 0.75);
+                    tooth.rotation.z = a;
+                });
+            });
+            railMeshes.forEach(rail => {
+                rail.rotation.y = globalAngle;
+            });
+        }
+
+        controls.update();
+        renderer.render(scene, camera);
+
+        frameCount++;
+        const now = performance.now();
+        if (now - lastFpsUpdate > 1000) {
+            frameCount = 0;
+            lastFpsUpdate = now;
+        }
+    }
+
+    if (typeof THREE !== 'undefined' && THREE.OrbitControls) {
+        animate();
+        console.log('AESE Simulation ready.');
+    } else {
+        const checkReady = setInterval(() => {
+            if (typeof THREE !== 'undefined' && THREE.OrbitControls) {
+                clearInterval(checkReady);
+                animate();
+            }
+        }, 200);
+    }
+</script>
+</body>
+</html>
