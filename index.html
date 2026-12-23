@@ -214,9 +214,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 <script>
-    // ============================================================
     // DOM REFS
-    // ============================================================
     const dataBody = document.getElementById('dataBody');
     const packetIdEl = document.getElementById('packetId');
     const measureCountEl = document.getElementById('measureCount');
@@ -234,9 +232,7 @@
     const yPositions = [-5, -3, -1, 1, 3, 5];
     let posIndex = 0;
 
-    // ============================================================
     // MOVABLE CHAT
-    // ============================================================
     const chatContainer = document.getElementById('chat-container');
     const chatHeader = document.getElementById('chat-header');
     let isDragging = false;
@@ -273,9 +269,7 @@
         chatContainer.style.display = 'none';
     });
 
-    // ============================================================
     // CSV EXPORT
-    // ============================================================
     function exportCSV() {
         if (measurementData.length === 0) { alert('No data to export.'); return; }
         let csv = 'Packet ID,Timestamp,Probe,X (cm),Y (cm),Voltage (V)\n';
@@ -293,9 +287,7 @@
         URL.revokeObjectURL(url);
     }
 
-    // ============================================================
     // SIMULATE DATA PACKET
-    // ============================================================
     function simulatePacket() {
         packetCounter++;
         const packetId = `#${String(packetCounter).padStart(4, '0')}`;
@@ -327,9 +319,7 @@
         const avg = voltages.reduce((a, b) => a + b, 0) / voltages.length;
     }
 
-    // ============================================================
     // UPDATE TABLE
-    // ============================================================
     function updateTable() {
         if (measurementData.length === 0) {
             dataBody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#8e8e93;padding:24px;">No data yet</td></tr>';
@@ -347,9 +337,7 @@
         `).join('');
     }
 
-    // ============================================================
     // THREE.JS 3D SCENE
-    // ============================================================
     const container = document.getElementById('scene-container');
     const w = container.clientWidth, h = container.clientHeight;
 
@@ -484,9 +472,7 @@
     rightPlate.castShadow = true;
     scene.add(rightPlate);
 
-    // ============================================================
     // STEPPER MOTOR (Rectangular body + Round Shaft + Round Pulley)
-    // ============================================================
     const motorPos = [
         { x: -tankW/2 - 0.8, z: -tankD/2 - 1.8 },
         { x: tankW/2 + 0.8, z: -tankD/2 - 1.8 }
@@ -627,9 +613,7 @@
     horn.position.set(0, 0.48, 0.8);
     carriageGroup.add(horn);
 
-    // ============================================================
     // MOVEMENT LOGIC (rails rotate around Y like stepper rotors)
-    // ============================================================
     let globalAngle = 0;
 
     function moveTo(y) {
@@ -681,9 +665,7 @@
         setTimeout(simulatePacket, 500);
     }
 
-    // ============================================================
     // EXTENSIVE CHATBOT (sends to backend AI)
-    // ============================================================
     async function sendChat() {
         const q = chatInput.value.trim().toLowerCase();
         if (!q) return;
@@ -786,9 +768,7 @@
         chatMessages.scrollTop = chatMessages.scrollHeight;
     }
 
-    // ============================================================
     // UI EVENTS
-    // ============================================================
     document.getElementById('btnHome').addEventListener('click', () => moveTo(0));
     document.getElementById('btnMove').addEventListener('click', nextPosition);
     document.getElementById('btnMeasure').addEventListener('click', simulatePacket);
@@ -805,9 +785,7 @@
     chatSend.addEventListener('click', sendChat);
     chatInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') sendChat(); });
 
-    // ============================================================
     // RESIZE & ANIMATION
-    // ============================================================
     window.addEventListener('resize', () => {
         const w2 = container.clientWidth, h2 = container.clientHeight;
         camera.aspect = w2 / h2;
